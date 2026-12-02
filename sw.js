@@ -7,14 +7,15 @@
 //   - Versão do cache muda → SW antigo é removido automaticamente
 // ============================================================
 
-const CACHE_VERSION = 'kg-v88';
+const CACHE_VERSION = 'kg-v89';
 const ASSETS_CACHE = `${CACHE_VERSION}-assets`;
 // O formato por usuário é compatível com v23. Atualizar assets não deve apagar
 // a única cópia disponível das rotas offline. Logout continua removendo -data.
 const DATA_CACHE   = 'kg-v23-data';
 
-// Arquivos do app que ficam em cache permanente
-const ASSETS_PARA_CACHEAR = [
+// Arquivos sem os quais o app não abre nem entra: a versão nova só é
+// instalada se todos chegarem, para nunca misturar duas versões.
+const ASSETS_ESSENCIAIS = [
   './',
   './index.html',
   './app.js?v=103',
@@ -28,6 +29,13 @@ const ASSETS_PARA_CACHEAR = [
   './logo.png',
   './app-icon-180.png',
   './app-icon-192.png',
+];
+
+// Arquivos grandes usados só ao instalar o ícone ou ao gerar/ver um PDF
+// (cerca de 2 MB). Numa rede fraca, a falha de um deles não pode cancelar a
+// atualização inteira: fica a cópia da versão anterior e o arquivo volta a
+// ser baixado quando for usado.
+const ASSETS_OPCIONAIS = [
   './app-icon-512.png',
   './app-icon-maskable-512.png',
   // jsPDF + autoTable: PDF A4 vetorial (sem dependência do print preview do Safari)
@@ -42,16 +50,41 @@ const ASSETS_PARA_CACHEAR = [
   './vendor/Nunito.ttf',
 ];
 
+const TEMPO_MAXIMO_OPCIONAL = 20000;
+
 // ============================================================
-// INSTALAÇÃO: baixa todos os assets pro cache
+// INSTALAÇÃO: baixa os assets pro cache
 // ============================================================
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(ASSETS_CACHE)
-      .then(cache => cache.addAll(ASSETS_PARA_CACHEAR))
+      .then(cache => cache.addAll(ASSETS_ESSENCIAIS).then(() => guardarOpcionais(cache)))
       .then(() => self.skipWaiting()) // ativa imediatamente
   );
 });
+
+async function guardarOpcionais(cache) {
+  await Promise.all(ASSETS_OPCIONAIS.map(async caminho => {
+    const request = new Request(new URL(caminho, self.location.href).href);
+    try {
+      const ctrl = new AbortController();
+      const timeoutId = setTimeout(() => ctrl.abort(), TEMPO_MAXIMO_OPCIONAL);
+      try {
+        const resposta = await fetch(request, { signal: ctrl.signal });
+        if (resposta && resposta.ok) {
+          await cache.put(request, resposta);
+          return;
+        }
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    } catch (e) { /* rede fraca: usa a cópia da versão anterior */ }
+    try {
+      const anterior = await caches.match(request);
+      if (anterior) await cache.put(request, anterior);
+    } catch (e) { /* sem cópia anterior: baixa quando o arquivo for usado */ }
+  }));
+}
 
 // ============================================================
 // ATIVAÇÃO: remove caches antigos de versões anteriores

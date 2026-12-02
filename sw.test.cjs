@@ -147,7 +147,7 @@ function tokenPara(sub) {
 
   const app = fs.readFileSync('app.js', 'utf8');
   const index = fs.readFileSync('index.html', 'utf8');
-  assert.match(sw, /CACHE_VERSION = 'kg-v88'/);
+  assert.match(sw, /CACHE_VERSION = 'kg-v89'/);
   assert.match(sw, /\.\/ios-like\.css\?v=11/);
   assert.match(sw, /\.\/styles\/design-tokens\.css\?v=2/);
   assert.match(sw, /\.\/styles\/visual-polish\.css\?v=7/);
